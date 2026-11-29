@@ -33,6 +33,18 @@ public sealed class SettingsTests
         Assert.Null(s.TrustedProxyHost);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("0", null)]
+    [InlineData("8082", 8082)]
+    public void TheMetricsPortIsOptional(string? value, int? expected)
+    {
+        var env = Env();
+        env["METRICS_PORT"] = value;
+
+        Assert.Equal(expected, Load(env).MetricsPort);
+    }
+
     [Fact]
     public void EverySettingIsRead()
     {
@@ -66,6 +78,9 @@ public sealed class SettingsTests
     [InlineData("MAX_SHOPS_PER_OWNER", "-1", "MAX_SHOPS_PER_OWNER")]
     [InlineData("MAX_SHOPS_PER_OWNER", "five", "MAX_SHOPS_PER_OWNER")]
     [InlineData("TRUSTED_PROXY_HOST", "not a host/", "TRUSTED_PROXY_HOST")]
+    [InlineData("METRICS_PORT", "70000", "METRICS_PORT")]
+    [InlineData("METRICS_PORT", "abc", "METRICS_PORT")]
+    [InlineData("METRICS_PORT", "8080", "METRICS_PORT")]
     public void InvalidSettingsAreNamedWithoutTheirValue(string name, string? value, string message)
     {
         var env = Env();

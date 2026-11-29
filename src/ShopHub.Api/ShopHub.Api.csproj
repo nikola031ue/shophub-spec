@@ -6,6 +6,7 @@
     <PackageReference Include="Microsoft.Extensions.Identity.Core" />
     <PackageReference Include="KubernetesClient" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="prometheus-net" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Storage\Postgres\Scripts\*.sql" LogicalName="pg/%(Filename)%(Extension)" />

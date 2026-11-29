@@ -30,5 +30,6 @@ WORKDIR /app
 COPY --from=api /app ./
 ENV ASPNETCORE_HTTP_PORTS=8080
 USER $APP_UID
-EXPOSE 8080
+# 8080: the panel (Ingress). 8082: metrics, only with METRICS_PORT=8082 (spec 006).
+EXPOSE 8080 8082
 ENTRYPOINT ["dotnet", "ShopHub.Api.dll"]
