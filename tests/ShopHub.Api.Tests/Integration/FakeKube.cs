@@ -73,11 +73,11 @@ public sealed class FakeKube : IKubeGateway, IShopAdminProbe
         return Task.CompletedTask;
     }
 
-    public Task<ShopStatus?> GetShopStatusAsync(string id, CancellationToken ct)
+    public Task<ShopStatus?> GetShopStatusAsync(ShopResources wanted, CancellationToken ct)
     {
         ThrowIfDown();
-        _statusReads.Enqueue(id);
-        return Task.FromResult(_statuses.TryGetValue(id, out var s) ? s : null);
+        _statusReads.Enqueue(wanted.Id);
+        return Task.FromResult(_statuses.TryGetValue(wanted.Id, out var s) ? s : null);
     }
 
     public Task<string?> ReadAdminPasswordAsync(string id, CancellationToken ct)

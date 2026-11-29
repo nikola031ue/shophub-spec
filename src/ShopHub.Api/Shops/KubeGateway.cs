@@ -65,8 +65,11 @@ public interface IKubeGateway
     /// <summary>The names of those objects that still exist (finalizers may hold them for a while).</summary>
     Task<IReadOnlyList<string>> RemainingAsync(string id, int walletGeneration, CancellationToken ct);
 
-    /// <summary>The Shop's status, or null if the Shop doesn't exist.</summary>
-    Task<ShopStatus?> GetShopStatusAsync(string id, CancellationToken ct);
+    /// <summary>
+    /// The Shop's status, or null if the Shop doesn't exist. Not ready (<c>ChangePending</c>) while the
+    /// Shop in the cluster differs from <paramref name="wanted"/>, or its status is older than its spec.
+    /// </summary>
+    Task<ShopStatus?> GetShopStatusAsync(ShopResources wanted, CancellationToken ct);
 
     /// <summary>Key <c>password</c> of Secret <c>&lt;id&gt;-admin</c>, or null if it doesn't exist (FR-016).</summary>
     Task<string?> ReadAdminPasswordAsync(string id, CancellationToken ct);
@@ -143,9 +146,9 @@ public sealed class KubeGateway(IKubernetes client, string shopsNamespace) : IKu
         return remaining;
     }
 
-    public async Task<ShopStatus?> GetShopStatusAsync(string id, CancellationToken ct)
+    public async Task<ShopStatus?> GetShopStatusAsync(ShopResources wanted, CancellationToken ct)
     {
-        if (await GetObjectAsync(Shops, ShopNames.Shop(id), ct) is not { } shop)
+        if (await GetObjectAsync(Shops, ShopNames.Shop(wanted.Id), ct) is not { } shop)
         {
             return null;
         }
@@ -166,11 +169,14 @@ public sealed class KubeGateway(IKubernetes client, string shopsNamespace) : IKu
         string? Text(JsonElement? e, string name) =>
             e is { } v && v.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
+        // A change that is only in the record yet (the reconciler runs after the save, and again later
+        // if it couldn't apply it) is as pending as one the operator hasn't seen (FR-014, SC-006).
         // Spec 005 D-6 (research R12): a status older than the spec says nothing about the change
         // just made, so the Shop is not ready until the operator has seen it. A status without
         // observedGeneration can't be dated and is taken as it is.
         var generation = Number(shop.TryGetProperty("metadata", out var metadata) ? metadata : null, "generation");
-        if (generation is { } current && (Number(status, "observedGeneration") < current || Number(ready, "observedGeneration") < current))
+        if (!HasSpec(shop, wanted)
+            || (generation is { } current && (Number(status, "observedGeneration") < current || Number(ready, "observedGeneration") < current)))
         {
             return new ShopStatus(false, ChangePendingReason, null, Text(status, "url"),
                 status.TryGetProperty("readyReplicas", out var stale) && stale.TryGetInt32(out var staleCount) ? staleCount : 0);
@@ -189,6 +195,13 @@ public sealed class KubeGateway(IKubernetes client, string shopsNamespace) : IKu
 
     /// <summary>Spec 005 D-4: the annotation ShopHub writes on a Shop right before deleting it.</summary>
     public const string DeleteRequestedAnnotation = "shophub.io/delete-requested";
+
+    /// <summary>Whether the Shop's changeable settings (FR-012) are the wanted ones.</summary>
+    private static bool HasSpec(JsonElement shop, ShopResources wanted) =>
+        shop.TryGetProperty("spec", out var spec)
+        && spec.TryGetProperty("availability", out var availability) && availability.GetString() == wanted.Availability
+        && spec.TryGetProperty("walletRef", out var wallet) && wallet.TryGetProperty("name", out var name)
+        && name.GetString() == ShopNames.Wallet(wanted.Id, wanted.WalletGeneration);
 
     private static long? Number(JsonElement? e, string name) =>
         e is { ValueKind: JsonValueKind.Object } v && v.TryGetProperty(name, out var p) && p.TryGetInt64(out var n) ? n : null;

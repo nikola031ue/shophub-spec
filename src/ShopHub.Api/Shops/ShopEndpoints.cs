@@ -104,7 +104,7 @@ public static class ShopEndpoints
             return ToDto(record, null, now, remaining);
         }
 
-        return ToDto(record, await kube.GetShopStatusAsync(record.Id, ct), now);
+        return ToDto(record, await kube.GetShopStatusAsync(Reconciler.Resources(record), ct), now);
     }
 
     private static IResult NotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: NotFoundTitle);
@@ -245,7 +245,7 @@ public static class ShopEndpoints
         }
 
         const string notReady = "The shop isn't ready yet. Try again when it is.";
-        if (record.State == RecordState.Deleting || await kube.GetShopStatusAsync(record.Id, ct) is not { Ready: true })
+        if (record.State == RecordState.Deleting || await kube.GetShopStatusAsync(Reconciler.Resources(record), ct) is not { Ready: true })
         {
             return Conflict(notReady, "notReady");
         }

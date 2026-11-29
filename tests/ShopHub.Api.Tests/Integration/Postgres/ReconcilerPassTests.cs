@@ -418,7 +418,7 @@ public sealed class ReconcilerPassTests(PostgresContainer db) : IClassFixture<Po
         public Task<IReadOnlyList<string>> RemainingAsync(string id, int walletGeneration, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<string>>(RemainingAnswers.TryDequeue(out var names) ? names : []);
 
-        public Task<ShopStatus?> GetShopStatusAsync(string id, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ShopStatus?> GetShopStatusAsync(ShopResources wanted, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<string?> ReadAdminPasswordAsync(string id, CancellationToken ct) => throw new NotSupportedException();
     }
