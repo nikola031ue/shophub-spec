@@ -24,7 +24,15 @@ public sealed class MetricsTests(PostgresContainer db) : IClassFixture<PostgresC
             ["HTTP_PORTS"] = publicPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["METRICS_PORT"] = metricsPort.ToString(System.Globalization.CultureInfo.InvariantCulture),
         });
-        app.UseKestrel(publicPort);
+        if (metricsPort == 0)
+        {
+            app.UseKestrel(publicPort);
+        }
+        else
+        {
+            app.UseKestrel(); // with a port, the test host would replace the app's own listeners
+        }
+
         app.StartServer();
         return (app, new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{publicPort}") });
     }
