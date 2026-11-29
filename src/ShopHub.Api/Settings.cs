@@ -11,6 +11,7 @@ public sealed class Settings
     public const string DefaultShopsNamespace = "shops";
     public const string DefaultShopDomain = "shops.localhost";
     public const int DefaultMaxShopsPerOwner = 5;
+    public const int DefaultPublicPort = 8080;
 
     /// <summary>Npgsql connection string converted from <c>DATABASE_URL</c> (CNPG Secret <c>shophub-db-app</c>, key <c>uri</c>).</summary>
     public required string PostgresConnectionString { get; init; }
@@ -29,6 +30,15 @@ public sealed class Settings
     /// (research R7). Null means forwarded headers are ignored.
     /// </summary>
     public string? TrustedProxyHost { get; init; }
+
+    /// <summary><c>METRICS_PORT</c>: the metrics' own listener. Null (or 0): none (spec 006).</summary>
+    public int? MetricsPort { get; init; }
+
+    /// <summary>
+    /// The public port (<c>ASPNETCORE_HTTP_PORTS</c>, default 8080). Only used to listen explicitly
+    /// next to the metrics port; otherwise Kestrel's defaults apply.
+    /// </summary>
+    public int PublicPort { get; init; } = DefaultPublicPort;
 
     public static Settings Load(IConfiguration configuration) => Load(key => configuration[key]);
 
@@ -73,6 +83,31 @@ public sealed class Settings
             problems.Add("TRUSTED_PROXY_HOST is not a DNS name or address");
         }
 
+        int Port(string name, int fallback)
+        {
+            if (Optional(name) is not { } text)
+            {
+                return fallback;
+            }
+
+            // ASPNETCORE_HTTP_PORTS may list several ports ("8080;8081"); the first is the public one.
+            if (!int.TryParse(text.Split(';', ',')[0].Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+                || port > 65535)
+            {
+                problems.Add($"{name} must be a port number");
+                return fallback;
+            }
+
+            return port;
+        }
+
+        var publicPort = Port("HTTP_PORTS", DefaultPublicPort);
+        var metricsPort = Port("METRICS_PORT", 0);
+        if (metricsPort != 0 && metricsPort == publicPort)
+        {
+            problems.Add("METRICS_PORT must differ from the public port");
+        }
+
         if (problems.Count > 0)
         {
             throw new SettingsException("Invalid configuration: " + string.Join("; ", problems) + ".");
@@ -85,6 +120,8 @@ public sealed class Settings
             ShopDomain = shopDomain,
             MaxShopsPerOwner = maxShops,
             TrustedProxyHost = proxyHost,
+            MetricsPort = metricsPort == 0 ? null : metricsPort,
+            PublicPort = publicPort,
         };
     }
 

@@ -7,6 +7,7 @@ using Npgsql;
 using ShopHub.Api;
 using ShopHub.Api.Accounts;
 using ShopHub.Api.Auth;
+using ShopHub.Api.Observability;
 using ShopHub.Api.Shops;
 using ShopHub.Api.Storage.Postgres;
 
@@ -58,11 +59,19 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<Reconciler>());
 builder.Services.AddHttpClient<IShopAdminProbe, HttpShopAdminProbe>((http, sp) =>
     new HttpShopAdminProbe(http, sp.GetRequiredService<Settings>().ShopsNamespace, sp.GetRequiredService<ILogger<HttpShopAdminProbe>>()));
 
+// Spec 006: metrics on a listener of their own, only when METRICS_PORT is set.
+builder.WebHost.ConfigureKestrel(MetricsListener.ConfigureListeners);
+builder.Services.AddSingleton<HubMetrics>();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddTrustedProxies();
 builder.Services.AddRateLimits();
 
 var app = builder.Build();
+
+// Before everything, so requests that fail later are measured too. The metrics listener serves only
+// /metrics (spec 006 FR-006), and no other listener does.
+app.UseHubMetrics();
 
 // First, so everything after it (rate limits, lockout, cookies) sees the real client (research R7).
 app.UseTrustedForwardedHeaders();
