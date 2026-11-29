@@ -150,7 +150,7 @@ public sealed class GatewayTests(K3sCluster cluster) : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => gateway.ApplyAsync(Resources(id), Ct));
         await Assert.ThrowsAsync<ArgumentException>(() => gateway.DeleteShopAsync(id, 1, Ct));
         await Assert.ThrowsAsync<ArgumentException>(() => gateway.ReadAdminPasswordAsync(id, Ct));
-        await Assert.ThrowsAsync<ArgumentException>(() => gateway.GetShopStatusAsync(id, Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => gateway.GetShopStatusAsync(Resources(id), Ct));
 
         Assert.Empty(_recorder.Requests);
     }
@@ -160,9 +160,9 @@ public sealed class GatewayTests(K3sCluster cluster) : IDisposable
     {
         var id = NewId();
         var gateway = Gateway();
-        Assert.Null(await gateway.GetShopStatusAsync(id, Ct));
+        Assert.Null(await gateway.GetShopStatusAsync(Resources(id), Ct));
         await gateway.ApplyAsync(Resources(id), Ct);
-        Assert.Equal(new ShopStatus(false, null, null, null, 0), await gateway.GetShopStatusAsync(id, Ct));
+        Assert.Equal(new ShopStatus(false, null, null, null, 0), await gateway.GetShopStatusAsync(Resources(id), Ct));
 
         // The operator's part, played by the admin.
         var status = new
@@ -181,7 +181,7 @@ public sealed class GatewayTests(K3sCluster cluster) : IDisposable
             new V1Patch(status, V1Patch.PatchType.MergePatch), Group, Version, Shops, "shops", id, cancellationToken: Ct);
 
         Assert.Equal(new ShopStatus(true, "Ready", "All good", $"https://{id}.shops.localhost", 2),
-            await gateway.GetShopStatusAsync(id, Ct));
+            await gateway.GetShopStatusAsync(Resources(id), Ct));
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class GatewayTests(K3sCluster cluster) : IDisposable
 
         Assert.Equal("generated-pw", await gateway.ReadAdminPasswordAsync(id, Ct));
         await gateway.ApplyAsync(Resources(id), Ct);
-        await gateway.GetShopStatusAsync(id, Ct);
+        await gateway.GetShopStatusAsync(Resources(id), Ct);
         await gateway.RemainingAsync(id, 1, Ct);
         await gateway.DeleteShopAsync(id, 1, Ct);
 
@@ -313,17 +313,51 @@ public sealed class GatewayTests(K3sCluster cluster) : IDisposable
         }
 
         await SetStatusAsync(1, 1);
-        Assert.True((await gateway.GetShopStatusAsync(id, Ct))!.Ready);
+        Assert.True((await gateway.GetShopStatusAsync(Resources(id), Ct))!.Ready);
 
         await gateway.ApplyAsync(Resources(id, availability: "high"), Ct); // generation 2
-        var stale = (await gateway.GetShopStatusAsync(id, Ct))!;
+        var stale = (await gateway.GetShopStatusAsync(Resources(id, availability: "high"), Ct))!;
         Assert.Equal(new ShopStatus(false, KubeGateway.ChangePendingReason, null, $"https://{id}.shops.localhost", 2), stale);
         Assert.Equal("Applying your change.", ReasonTexts.For(stale, 3));
 
         await SetStatusAsync(2, 1); // the condition itself still from generation 1
-        Assert.False((await gateway.GetShopStatusAsync(id, Ct))!.Ready);
+        Assert.False((await gateway.GetShopStatusAsync(Resources(id, availability: "high"), Ct))!.Ready);
 
         await SetStatusAsync(2, 2);
-        Assert.True((await gateway.GetShopStatusAsync(id, Ct))!.Ready);
+        Assert.True((await gateway.GetShopStatusAsync(Resources(id, availability: "high"), Ct))!.Ready);
+    }
+
+    /// <summary>
+    /// Spec 005 FR-014, SC-006: a saved change that isn't in the cluster yet (the reconciler runs after
+    /// the save, or can't reach the API server) is not ready either, although the Shop's own status is
+    /// current and says Ready.
+    /// </summary>
+    [Fact]
+    public async Task ASavedChangeThatIsNotAppliedYetIsNotReady()
+    {
+        var id = NewId();
+        var gateway = Gateway();
+        await gateway.ApplyAsync(Resources(id), Ct);
+        var status = new
+        {
+            status = new
+            {
+                url = $"https://{id}.shops.localhost",
+                readyReplicas = 2,
+                observedGeneration = 1,
+                conditions = new[]
+                {
+                    new { type = "Ready", status = "True", reason = "Ready", message = "ok", observedGeneration = 1,
+                          lastTransitionTime = "2026-11-27T10:00:00Z" },
+                },
+            },
+        };
+        await cluster.Admin.CustomObjects.PatchNamespacedCustomObjectStatusAsync(
+            new V1Patch(status, V1Patch.PatchType.MergePatch), Group, Version, Shops, "shops", id, cancellationToken: Ct);
+        Assert.True((await gateway.GetShopStatusAsync(Resources(id), Ct))!.Ready);
+
+        var pending = new ShopStatus(false, KubeGateway.ChangePendingReason, null, $"https://{id}.shops.localhost", 2);
+        Assert.Equal(pending, await gateway.GetShopStatusAsync(Resources(id, availability: "high"), Ct));
+        Assert.Equal(pending, await gateway.GetShopStatusAsync(Resources(id, generation: 2), Ct));
     }
 }
