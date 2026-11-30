@@ -34,6 +34,8 @@ message that names the variable, never its value.
 | `MAX_SHOPS_PER_OWNER` | – | Default 5 |
 | `TRUSTED_PROXY_HOST` | – | DNS name of the entry point's pods (`traefik-proxies.traefik.svc.cluster.local`). See [Client address](#client-address) |
 | `REGISTRATION_RATE_LIMIT_PER_HOUR` | – | Registrations per hour per client address; default 10 |
+| `METRICS_PORT` | – | Port of the metrics (`/metrics`, for Prometheus only). Unset: none |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | – | Where traces go (OTLP over HTTP), e.g. `http://tempo.monitoring:4318`. Unset: no traces. Only an allow-list of attributes is sent, never a path, query, header, body or database value |
 
 At start the app applies its schema (`Storage/Postgres/Scripts/NNN_*.sql`, each once, under an
 advisory lock, so replicas can start together). Until the database answers it retries with

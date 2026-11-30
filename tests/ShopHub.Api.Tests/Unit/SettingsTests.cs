@@ -81,6 +81,9 @@ public sealed class SettingsTests
     [InlineData("METRICS_PORT", "70000", "METRICS_PORT")]
     [InlineData("METRICS_PORT", "abc", "METRICS_PORT")]
     [InlineData("METRICS_PORT", "8080", "METRICS_PORT")]
+    [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "tempo:4318", "OTEL_EXPORTER_OTLP_ENDPOINT")]
+    [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "http://u:" + DbSecret + "@tempo:4318", "OTEL_EXPORTER_OTLP_ENDPOINT")]
+    [InlineData("OTEL_EXPORTER_OTLP_ENDPOINT", "http://tempo:4318?k=" + DbSecret, "OTEL_EXPORTER_OTLP_ENDPOINT")]
     public void InvalidSettingsAreNamedWithoutTheirValue(string name, string? value, string message)
     {
         var env = Env();
@@ -90,6 +93,15 @@ public sealed class SettingsTests
 
         Assert.Contains(message, ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(DbSecret, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("http://tempo.monitoring:4318/", "http://tempo.monitoring:4318/v1/traces")]
+    public void TheTraceEndpointIsOptional(string? value, string? expected)
+    {
+        Assert.True(Settings.TryTraceEndpoint(_ => value, out var endpoint));
+        Assert.Equal(expected, endpoint?.ToString());
     }
 
     [Fact]

@@ -62,6 +62,8 @@ builder.Services.AddHttpClient<IShopAdminProbe, HttpShopAdminProbe>((http, sp) =
 // Spec 006: metrics on a listener of their own, only when METRICS_PORT is set.
 builder.WebHost.ConfigureKestrel(MetricsListener.ConfigureListeners);
 builder.Services.AddSingleton<HubMetrics>();
+builder.Services.AddTracing(builder.Configuration);
+builder.Logging.AddLineConsole();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddTrustedProxies();
