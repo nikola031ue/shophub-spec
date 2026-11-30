@@ -73,7 +73,7 @@ public static class MetricsListener
         }));
     }
 
-    private static bool IsMetricsConnection(HttpContext context) =>
+    public static bool IsMetricsConnection(HttpContext context) =>
         context.Features.Get<IConnectionItemsFeature>()?.Items.ContainsKey(ConnectionMark) == true;
 
     public static IApplicationBuilder UseHubMetrics(this IApplicationBuilder app)

@@ -108,6 +108,11 @@ public sealed class Settings
             problems.Add("METRICS_PORT must differ from the public port");
         }
 
+        if (!TryTraceEndpoint(get, out _))
+        {
+            problems.Add("OTEL_EXPORTER_OTLP_ENDPOINT is not an http(s) URL without credentials");
+        }
+
         if (problems.Count > 0)
         {
             throw new SettingsException("Invalid configuration: " + string.Join("; ", problems) + ".");
@@ -128,6 +133,25 @@ public sealed class Settings
     private static bool IsDnsLabel(string s) =>
         s.Length is >= 1 and <= 63 && s.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-')
         && s[0] != '-' && s[^1] != '-';
+
+    /// <summary><c>OTEL_EXPORTER_OTLP_ENDPOINT</c>: where traces go. Unset: null, no traces. False: not usable.</summary>
+    internal static bool TryTraceEndpoint(Func<string, string?> get, out Uri? endpoint)
+    {
+        endpoint = null;
+        if (get("OTEL_EXPORTER_OTLP_ENDPOINT")?.Trim() is not { Length: > 0 } text)
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+            || uri.UserInfo.Length > 0 || uri.Query.Length > 0)
+        {
+            return false;
+        }
+
+        endpoint = new Uri(uri.AbsoluteUri.TrimEnd('/') + "/v1/traces");
+        return true;
+    }
 
     /// <summary>Converts a CNPG <c>uri</c> (<c>postgresql://user:pw@host:5432/db</c>) for Npgsql (from shop).</summary>
     internal static string? ToNpgsql(string uri)
