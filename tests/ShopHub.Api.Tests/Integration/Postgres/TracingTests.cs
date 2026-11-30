@@ -186,10 +186,15 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
             Assert.Equal(HttpStatusCode.OK, given.StatusCode);
         }
 
-        // A second account with the same address: PostgreSQL may answer with an exception.
-        using (var again = await owner.SendAsync(HttpMethod.Post, "/api/register", new { email = Secret + "@example.test", password = Owners.Password }))
+        // A real database error: its text is in the app's own events, but must not leave it.
+        await using (var cmd = app.Services.GetRequiredService<Npgsql.NpgsqlDataSource>().CreateCommand("ALTER TABLE owners RENAME TO owners_gone"))
         {
-            Assert.Equal(HttpStatusCode.Accepted, again.StatusCode);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        using (var broken = await owner.SendAsync(HttpMethod.Post, "/api/register", new { email = Secret + "-2@example.test", password = Owners.Password }))
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, broken.StatusCode);
         }
 
         using var client = app.CreateClient();
@@ -225,6 +230,8 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
         // Nothing but requests starts a trace: not the start, not the reconciler.
         var requests = all.Where(s => IsServer(s)).Select(s => s.TraceId).ToHashSet();
         Assert.All(all, s => Assert.Contains(s.TraceId, requests));
+        Assert.Contains(all, s => s.Events.Any(e => e.Name == "exception"));
+        Assert.Contains(all, s => IsDatabase(s) && s.Status == ActivityStatusCode.Error);
         Assert.All(all, s => Assert.Null(s.StatusDescription));
         Assert.DoesNotContain(all, s => s.TraceId.ToString() == new string('a', 32) && s.TraceStateString is not null);
 
@@ -237,7 +244,7 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
 
         foreach (var leak in new[]
                  {
-                     Secret, Owners.Password, db.Password, "exception", "duplicate key",
+                     Secret, Owners.Password, db.Password, "exception", "does not exist", "42P01:",
                      owner.Cookie("shophub.session")!.Split('=')[1], owner.Cookie("XSRF-TOKEN")!.Split('=')[1],
                  })
         {
