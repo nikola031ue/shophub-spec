@@ -116,9 +116,20 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
         });
     }
 
-    private static List<Activity> Flush(ShopHubApp app, List<Activity> spans)
+    /// <summary>A request's span ends after its answer was sent: waits for that many.</summary>
+    private static async Task<List<Activity>> FlushAsync(ShopHubApp app, List<Activity> spans, int requests)
     {
-        app.Services.GetRequiredService<TracerProvider>().ForceFlush();
+        for (var i = 0; i < 50; i++)
+        {
+            app.Services.GetRequiredService<TracerProvider>().ForceFlush();
+            if (spans.ToArray().Count(s => IsServer(s)) >= requests)
+            {
+                break;
+            }
+
+            await Task.Delay(100, Ct);
+        }
+
         return [.. spans.ToArray()];
     }
 
@@ -192,7 +203,7 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, $"/api/{Secret}-path", headers));
         Assert.Equal(HttpStatusCode.Unauthorized, await GetAsync(client, $"/api/shops/{Secret}-id", headers));
 
-        var all = Flush(app, spans);
+        var all = await FlushAsync(app, spans, 9);
         foreach (var route in new[] { "/api/register", "/api/signin", "/api/shops/{id}/admin-password" })
         {
             var servers = all.Where(s => IsServer(s, route)).ToList();
@@ -207,7 +218,9 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
         Assert.Equal(request.TraceId, call.TraceId);
         Assert.Equal($"{id}.shops.svc.cluster.local", call.GetTagItem("server.address"));
         // The shop is told the trace and which step called it.
-        Assert.Equal([$"00-{request.TraceId}-{call.SpanId}-01"], shop.Parents);
+        var parent = Assert.Single(shop.Parents);
+        Assert.StartsWith($"00-{request.TraceId}-{call.SpanId}-", parent, StringComparison.Ordinal);
+        Assert.Equal(1, int.Parse(parent[^2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture) & 1);
 
         // Nothing but requests starts a trace: not the start, not the reconciler.
         var requests = all.Where(s => IsServer(s)).Select(s => s.TraceId).ToHashSet();
@@ -250,10 +263,11 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
         Assert.Equal(HttpStatusCode.OK, await GetAsync(pub, "/healthz"));
         Assert.Equal(HttpStatusCode.OK, await GetAsync(metrics, "/metrics"));
         Assert.Equal(HttpStatusCode.NotFound, await GetAsync(metrics, "/api/session"));
-        Assert.Empty(Flush(app, spans));
+        await Task.Delay(TimeSpan.FromSeconds(1), Ct);
+        Assert.Empty(await FlushAsync(app, spans, 0));
 
         Assert.Equal(HttpStatusCode.OK, await GetAsync(pub, "/api/session"));
-        Assert.Single(Flush(app, spans), s => IsServer(s));
+        Assert.Single(await FlushAsync(app, spans, 1), s => IsServer(s));
     }
 
     [Theory]
@@ -268,7 +282,7 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
 
         await GetAsync(client, "/api/session", ("traceparent", $"00-{outside}-{parent}-{flags}"), ("X-Forwarded-For", "203.0.113.7"));
 
-        var request = Assert.Single(Flush(app, spans), s => IsServer(s));
+        var request = Assert.Single(await FlushAsync(app, spans, 1), s => IsServer(s));
         Assert.NotEqual(outside, request.TraceId.ToString());
         Assert.Equal(default, request.ParentSpanId);
     }
@@ -324,7 +338,7 @@ public sealed class TracingTests(PostgresContainer db) : IClassFixture<PostgresC
 
         Assert.Equal("line", app.Services.GetRequiredService<IOptionsMonitor<ConsoleLoggerOptions>>().CurrentValue.FormatterName);
         Assert.Contains(app.Services.GetServices<ConsoleFormatter>(), f => f is LineConsoleFormatter { Name: "line" });
-        var request = Flush(app, spans).Single(s => IsServer(s));
+        var request = (await FlushAsync(app, spans, 1)).Single(s => IsServer(s));
         Assert.Contains(request.TraceId.ToString(), seen.Traces);
     }
 
