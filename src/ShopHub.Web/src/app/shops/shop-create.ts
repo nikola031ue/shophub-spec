@@ -48,9 +48,11 @@ import { AVAILABILITY_LABELS, DATABASE_LABELS, NewShop, Shop, ShopsApi } from '.
         @if (error()) {
           <p class="error" role="alert">{{ error() }}</p>
         }
-        <button type="submit" [disabled]="busy() || !form.name.trim() || !form.walletAddress.trim()">
-          Create shop
-        </button>
+        <div class="actions">
+          <button type="submit" [disabled]="busy() || !form.name.trim() || !form.walletAddress.trim()">
+            Create shop
+          </button>
+        </div>
       </form>
     </section>
   `,
