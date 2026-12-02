@@ -33,3 +33,5 @@ USER $APP_UID
 # 8080: the panel (Ingress). 8082: metrics, only with METRICS_PORT=8082 (spec 006).
 EXPOSE 8080 8082
 ENTRYPOINT ["dotnet", "ShopHub.Api.dll"]
+
+THIS_IS_NOT_A_DOCKERFILE_INSTRUCTION
