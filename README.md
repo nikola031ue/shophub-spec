@@ -41,6 +41,21 @@ At start the app applies its schema (`Storage/Postgres/Scripts/NNN_*.sql`, each 
 advisory lock, so replicas can start together). Until the database answers it retries with
 backoff and does not open its port; `/healthz` answers only while the database does.
 
+## Observability
+
+As in the shop (`shophub-specs/specs/006-observability`):
+
+- **Metrics** (since 0.4.0): `GET /metrics` on `METRICS_PORT`, a listener that serves nothing else; `/metrics`
+  on the public port is a 404. The chart's NetworkPolicy admits the port only from Prometheus.
+- **Logs** (since 0.5.0): one line per entry on stdout, with `trace=<id>` while a request is traced.
+- **Traces** (since 0.5.0): one per answered request, with its database calls and its calls to a shop or the
+  Kubernetes API; a call to a shop continues the trace there. Requests about one shop carry its id.
+  The allow-list is `AllowedOnly` in `Observability/Tracing.cs`.
+
+Known limit: ASP.NET Core's request logging is on at level Information, so each request's path and query, health
+checks included, are in the log (about 8,700 lines an hour with nobody using the panel). No secret
+is ever in ShopHub's queries; keep it that way.
+
 ## Accounts API
 
 | Method | Path | Answer |
