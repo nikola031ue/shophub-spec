@@ -41,7 +41,9 @@ export const MAX_PASSWORD_LENGTH = 200;
         @if (error()) {
           <p class="error" role="alert">{{ error() }}</p>
         }
-        <button type="submit" [disabled]="busy() || !email || !password">Register</button>
+        <div class="actions">
+          <button type="submit" [disabled]="busy() || !email || !password">Register</button>
+        </div>
       </form>
       <p class="muted">Have an account? <a routerLink="/signin">Sign in</a></p>
     </section>

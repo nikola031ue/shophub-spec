@@ -22,7 +22,9 @@ import { signInMessage } from './messages';
         @if (error()) {
           <p class="error" role="alert">{{ error() }}</p>
         }
-        <button type="submit" [disabled]="busy() || !email || !password">Sign in</button>
+        <div class="actions">
+          <button type="submit" [disabled]="busy() || !email || !password">Sign in</button>
+        </div>
       </form>
       <p class="muted">No account yet? <a routerLink="/register">Register</a></p>
     </section>

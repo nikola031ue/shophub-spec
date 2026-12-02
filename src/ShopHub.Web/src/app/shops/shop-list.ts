@@ -1,4 +1,5 @@
 import { Component, InjectionToken, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Address } from '../shared/address';
 import { problemMessage } from '../shared/api';
 import { AdminPassword } from './admin-password';
 import { ShopCreate } from './shop-create';
@@ -19,7 +20,7 @@ export const REFRESH_INTERVAL_MS = new InjectionToken<number>('REFRESH_INTERVAL_
  */
 @Component({
   selector: 'app-shop-list',
-  imports: [AdminPassword, ShopCreate, ShopDelete, ShopEdit],
+  imports: [Address, AdminPassword, ShopCreate, ShopDelete, ShopEdit],
   template: `
     <section class="card">
       <h2>Your shops</h2>
@@ -38,7 +39,7 @@ export const REFRESH_INTERVAL_MS = new InjectionToken<number>('REFRESH_INTERVAL_
               } @else {
                 <span class="shop-name">{{ shop.name }}</span>
               }
-              <span class="state state-{{ shop.state }}">{{ stateLabels[shop.state] }}</span>
+              <span class="badge state state-{{ shop.state }}">{{ stateLabels[shop.state] }}</span>
             </div>
             @if (shop.reason) {
               <p class="muted reason">{{ shop.reason }}</p>
@@ -57,15 +58,17 @@ export const REFRESH_INTERVAL_MS = new InjectionToken<number>('REFRESH_INTERVAL_
               <dt>Database</dt>
               <dd>{{ databaseLabels[shop.database] }}</dd>
               <dt>Wallet</dt>
-              <dd class="mono">{{ shop.walletAddress }}</dd>
+              <dd><app-address [value]="shop.walletAddress" /></dd>
             </dl>
-            @if (isOpenable(shop)) {
-              <app-admin-password [shop]="shop" />
-            }
-            @if (shop.state !== 'deleting') {
-              <app-shop-edit [shop]="shop" (saved)="reload()" />
-              <app-shop-delete [shop]="shop" (deleted)="reload()" />
-            }
+            <div class="actions shop-actions">
+              @if (isOpenable(shop)) {
+                <app-admin-password [shop]="shop" />
+              }
+              @if (shop.state !== 'deleting') {
+                <app-shop-edit [shop]="shop" (saved)="reload()" />
+                <app-shop-delete [shop]="shop" (deleted)="reload()" />
+              }
+            </div>
           </li>
         }
       </ul>
